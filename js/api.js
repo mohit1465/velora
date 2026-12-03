@@ -257,18 +257,32 @@
     const cinemetaPrimaryPromise = fetchJsonSafe(
       `${CINEMETA_BASE}/meta/${initialType}/${encodeURIComponent(imdbID)}.json`
     );
+    const vidsrcMovieInfoPromise = fetchJsonSafe(
+      `https://vidsrc.sh/info/${initialType === 'series' ? 'tv' : 'movie'}/${encodeURIComponent(imdbID)}.json`,
+      4500
+    );
 
-    const [omdb, cinemetaPrimary] = await Promise.all([omdbPromise, cinemetaPrimaryPromise]);
+    const [omdb, cinemetaPrimary, vidsrcPrimaryInfo] = await Promise.all([
+      omdbPromise,
+      cinemetaPrimaryPromise,
+      vidsrcMovieInfoPromise,
+    ]);
 
     const resolvedType =
       omdb?.Response === 'True' ? normalizeType(omdb.Type) : curated?.Type || 'movie';
 
     let cinemeta = cinemetaPrimary;
+    let vidsrcInfo = vidsrcPrimaryInfo;
     if (resolvedType !== initialType) {
-      const alt = await fetchJsonSafe(
-        `${CINEMETA_BASE}/meta/${resolvedType}/${encodeURIComponent(imdbID)}.json`
-      );
+      const [alt, altVidsrc] = await Promise.all([
+        fetchJsonSafe(`${CINEMETA_BASE}/meta/${resolvedType}/${encodeURIComponent(imdbID)}.json`),
+        fetchJsonSafe(
+          `https://vidsrc.sh/info/${resolvedType === 'series' ? 'tv' : 'movie'}/${encodeURIComponent(imdbID)}.json`,
+          4500
+        ),
+      ]);
       if (alt?.meta) cinemeta = alt;
+      if (altVidsrc?.status_code === 200) vidsrcInfo = altVidsrc;
     }
 
     const meta = cinemeta?.meta;
@@ -301,6 +315,11 @@
         tmdbId = parsed;
         resolutionSource = 'cinemeta';
       }
+    }
+
+    if (!tmdbId && vidsrcInfo?.tmdb_id && /^\d+$/.test(String(vidsrcInfo.tmdb_id))) {
+      tmdbId = Number(vidsrcInfo.tmdb_id);
+      resolutionSource = 'vidsrc';
     }
 
     if (!tmdbId || !ytTrailerId) {
@@ -399,6 +418,8 @@
       episodes,
       tmdbId,
       ytTrailerId,
+      vidsrcAvailable: vidsrcInfo?.status_code === 200,
+      vidsrcQuality: vidsrcInfo?.quality || undefined,
       accent: curated?.accent || pickAccentForGenres(genre),
       resolutionSource,
     };

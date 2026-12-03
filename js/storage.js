@@ -11,6 +11,12 @@
 
   const DEFAULT_PREFS = {
     autoplay: true,
+    autonext: true,
+    customHudEnabled: true,
+    dsLang: '',
+    subUrl: '',
+    brightness: 100,
+    contrast: 100,
     accentHex: 'e50914',
     defaultMode: 'vidsrc',
     vidsrcDomain: 'https://vidsrc.sh',

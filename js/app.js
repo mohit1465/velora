@@ -93,6 +93,7 @@
       episode: 1,
       lightsOff: false,
       popupShield: false,
+      startAt: 0,
       showOptions: false,
       useCustomParams: false,
       manualYtId: '',
@@ -749,7 +750,7 @@
   }
 
   /* ---------------- DETAIL PAGE & MULTI-SERVER PLAYER ---------------- */
-  function buildVidSrcUrl(movie, season, episode) {
+  function buildVidSrcUrl(movie, season, episode, startAtSec = 0) {
     const id = movie?.imdbID || movie?.tmdbId;
     if (!id) return '';
     const prefs = Storage.getPrefs();
@@ -759,8 +760,16 @@
       movie.Type === 'series'
         ? `${domain}/embed/tv/${id}/${season}/${episode}`
         : `${domain}/embed/movie/${id}`;
-    const isCustomDomain = !domain.includes('vidsrc.');
-    return isCustomDomain && prefs.autoplay ? `${base}?autoplay=1` : base;
+
+    const params = new URLSearchParams();
+    if (prefs.dsLang) params.set('ds_lang', prefs.dsLang);
+    if (prefs.subUrl) params.set('sub_url', prefs.subUrl);
+    if (movie.Type === 'series' && prefs.autonext) params.set('autonext', '1');
+    if (startAtSec > 5) params.set('startAt', String(Math.floor(startAtSec)));
+    const isCustomDomain = !domain.includes('vidsrc');
+    if (isCustomDomain && prefs.autoplay) params.set('autoplay', '1');
+    const qs = params.toString();
+    return qs ? `${base}?${qs}` : base;
   }
 
   function buildVidboltUrl(movie, season, episode, useCustomParams) {
@@ -847,7 +856,7 @@
     const accent = movie.accent || '#e50914';
     const saved = Storage.isInWatchlist(movie.imdbID);
     const hasVidbolt = Boolean(movie.tmdbId);
-    const vidsrcSrc = buildVidSrcUrl(movie, d.season, d.episode);
+    const vidsrcSrc = buildVidSrcUrl(movie, d.season, d.episode, d.startAt || 0);
     const vidboltSrc = buildVidboltUrl(movie, d.season, d.episode, d.useCustomParams);
     const activeMode =
       d.mode === 'trailer'
@@ -973,6 +982,13 @@
               </div>
             </div>
             <div class="detail-topbar-right">
+              <button type="button" id="toggle-custom-hud-btn" class="glass-dock btn-compact snappy" style="${
+                prefs.customHudEnabled !== false
+                  ? 'border-color:rgba(255,46,84,0.5);background:rgba(229,9,20,0.2);color:#fff;'
+                  : ''
+              }" title="Toggle Velora Custom Player Menu vs Original Player Menu">
+                ${ICONS.sliders}<span>Custom Menu: ${prefs.customHudEnabled !== false ? 'ON' : 'OFF'}</span>
+              </button>
               <button type="button" data-toggle-watchlist="${esc(movie.imdbID)}" class="glass-dock btn-compact snappy ${saved ? 'saved' : ''}">
                 ${saved ? ICONS.check : ICONS.bookmark}<span>${saved ? 'Saved' : 'My List'}</span>
               </button>
@@ -1303,9 +1319,16 @@
     bindDetailEvents();
     if (global.VELORA.Player) {
       global.VELORA.Player.mount(document.getElementById('vp-mount'), {
+        mode: activeMode,
         movie,
+        customHudEnabled: prefs.customHudEnabled !== false,
         mediaHtml: playerContentHtml,
-        supportsCustomControls: activeMode === 'trailer' && Boolean(activeYtId),
+        initialProgress: d.startAt || 0,
+        onReloadWithParams: (sec) => {
+          state.detail.startAt = sec || 0;
+          state.detail.reloadNonce += 1;
+          renderDetailPage();
+        },
       });
     }
   }
@@ -1316,6 +1339,15 @@
       backBtn.addEventListener('click', () => {
         if (window.history.length > 1) window.history.back();
         else navigateTo('#/');
+      });
+    }
+
+    const customHudBtn = document.getElementById('toggle-custom-hud-btn');
+    if (customHudBtn) {
+      customHudBtn.addEventListener('click', () => {
+        const cur = Storage.getPrefs().customHudEnabled !== false;
+        Storage.updatePrefs({ customHudEnabled: !cur });
+        renderDetailPage();
       });
     }
 
@@ -1474,6 +1506,7 @@
       episode: route.episode,
       lightsOff: false,
       popupShield: false,
+      startAt: 0,
       showOptions: false,
       useCustomParams: false,
       manualYtId: '',
@@ -1985,14 +2018,51 @@
     }
   });
 
-  /* Vidbolt & YouTube postMessage Telemetry Listener */
+  /* VidSrc, Vidbolt & YouTube postMessage Telemetry Listener */
   window.addEventListener('message', (event) => {
-    const isVidbolt = event.origin.includes('vidbolt');
-    const isYouTube = event.origin.includes('youtube');
-    if (!isVidbolt && !isYouTube) return;
     try {
       const raw = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
       if (!raw || typeof raw !== 'object') return;
+
+      // Official VidSrc PLAYER_EVENT (works on vidsrc.sh & custom VidSrc domains)
+      if (raw.type === 'PLAYER_EVENT' && raw.data) {
+        const { player_status, player_progress, player_duration } = raw.data;
+        if (player_status === 'playing') state.detail.telemetryStatus = 'Playing';
+        else if (player_status === 'paused') state.detail.telemetryStatus = 'Paused';
+        else if (player_status === 'seeked') state.detail.telemetryStatus = 'Seeked';
+        else if (player_status === 'completed') state.detail.telemetryStatus = 'Completed';
+
+        global.VELORA.Player?.syncExternalTelemetry(raw);
+
+        if (state.detail.movie && (typeof player_progress === 'number' || typeof player_duration === 'number')) {
+          Storage.recordProgress({
+            imdbID: state.detail.movie.imdbID,
+            title: state.detail.movie.Title,
+            poster: state.detail.movie.Poster,
+            backdrop: state.detail.movie.Backdrop,
+            type: state.detail.movie.Type,
+            season: state.detail.movie.Type === 'series' ? state.detail.season : undefined,
+            episode: state.detail.movie.Type === 'series' ? state.detail.episode : undefined,
+            currentTime: player_progress,
+            duration: player_duration,
+          });
+        }
+
+        if (
+          player_status === 'completed' &&
+          state.detail.movie?.Type === 'series' &&
+          Storage.getPrefs().autonext
+        ) {
+          const nextEp = state.detail.episode + 1;
+          window.location.hash = `#/movie/${encodeURIComponent(state.detail.movie.imdbID)}?s=${state.detail.season}&e=${nextEp}`;
+        }
+        return;
+      }
+
+      const isVidbolt = event.origin.includes('vidbolt');
+      const isYouTube = event.origin.includes('youtube');
+      if (!isVidbolt && !isYouTube) return;
+
       const evtName = raw.event || raw.type || raw.status;
       if (evtName === 'play' || evtName === 'playing') state.detail.telemetryStatus = 'Playing';
       else if (evtName === 'pause' || evtName === 'paused') state.detail.telemetryStatus = 'Paused';
