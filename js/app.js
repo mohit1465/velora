@@ -747,7 +747,15 @@
     });
   }
 
-  /* ---------------- DETAIL PAGE & VIDBOLT PLAYER ---------------- */
+  /* ---------------- DETAIL PAGE & MULTI-SERVER PLAYER ---------------- */
+  function buildVidSrcUrl(movie, season, episode) {
+    const id = movie?.imdbID || movie?.tmdbId;
+    if (!id) return '';
+    return movie.Type === 'series'
+      ? `https://vidsrc.sh/embed/tv/${id}/${season}/${episode}`
+      : `https://vidsrc.sh/embed/movie/${id}`;
+  }
+
   function buildVidboltUrl(movie, season, episode, useCustomParams) {
     if (!movie?.tmdbId) return '';
     const base =
@@ -832,8 +840,18 @@
     const accent = movie.accent || '#e50914';
     const saved = Storage.isInWatchlist(movie.imdbID);
     const hasVidbolt = Boolean(movie.tmdbId);
-    const activeMode = d.mode === 'vidbolt' && hasVidbolt ? 'vidbolt' : 'trailer';
+    const vidsrcSrc = buildVidSrcUrl(movie, d.season, d.episode);
     const vidboltSrc = buildVidboltUrl(movie, d.season, d.episode, d.useCustomParams);
+    const activeMode =
+      d.mode === 'trailer'
+        ? 'trailer'
+        : d.mode === 'vidbolt' && hasVidbolt
+          ? 'vidbolt'
+          : vidsrcSrc
+            ? 'vidsrc'
+            : hasVidbolt
+              ? 'vidbolt'
+              : 'trailer';
     const activeYtId = d.manualYtId || movie.ytTrailerId;
     const ytSearchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(
       `${movie.Title} ${(movie.Year || '').slice(0, 4)} official trailer`
@@ -863,7 +881,20 @@
     ];
 
     let playerContentHtml = '';
-    if (activeMode === 'vidbolt' && vidboltSrc) {
+    if (activeMode === 'vidsrc' && vidsrcSrc) {
+      playerContentHtml = `
+        <iframe
+          id="vidsrc-player"
+          src="${esc(vidsrcSrc)}"
+          title="${esc(movie.Title)} VidSrc Player"
+          width="100%"
+          height="100%"
+          frameborder="0"
+          allowfullscreen
+          allow="autoplay; encrypted-media; picture-in-picture"
+        ></iframe>
+      `;
+    } else if (activeMode === 'vidbolt' && vidboltSrc) {
       playerContentHtml = `
         <iframe
           id="vidbolt-player"
@@ -946,13 +977,17 @@
 
             <div class="player-controls-bar">
               <div class="player-mode-group">
-                <button type="button" id="mode-vidbolt-btn" ${!hasVidbolt ? 'disabled' : ''} class="glass-pill player-mode-btn snappy ${activeMode === 'vidbolt' ? 'active-stream' : ''}">
+                <button type="button" id="mode-vidsrc-btn" class="glass-pill player-mode-btn snappy ${activeMode === 'vidsrc' ? 'active-stream' : ''}">
                   ${ICONS.zap}
                   <span>${
                     movie.Type === 'series'
-                      ? `Stream S${String(d.season).padStart(2, '0')}·E${String(d.episode).padStart(2, '0')}`
-                      : 'Stream Movie'
+                      ? `VidSrc S${String(d.season).padStart(2, '0')}·E${String(d.episode).padStart(2, '0')}`
+                      : 'VidSrc (HD)'
                   }</span>
+                </button>
+                <button type="button" id="mode-vidbolt-btn" ${!hasVidbolt ? 'disabled' : ''} class="glass-pill player-mode-btn snappy ${activeMode === 'vidbolt' ? 'active-stream' : ''}">
+                  ${ICONS.radio}
+                  <span>Vidbolt</span>
                 </button>
                 <button type="button" id="mode-trailer-btn" class="glass-pill player-mode-btn snappy ${activeMode === 'trailer' ? 'active-trailer' : ''}">
                   ${ICONS.film}
@@ -962,11 +997,11 @@
 
               <div class="player-tools-group">
                 ${
-                  !hasVidbolt
-                    ? `<span class="player-status-pill warn">Trailer fallback</span>`
-                    : activeMode === 'vidbolt'
+                  activeMode === 'vidsrc'
+                    ? `<span class="player-status-pill">${ICONS.radio}<span>VidSrc • ${esc(movie.imdbID)}</span></span>`
+                    : activeMode === 'vidbolt' && hasVidbolt
                       ? `<span class="player-status-pill">${ICONS.radio}<span>${esc(d.telemetryStatus)} • #${esc(movie.tmdbId)}</span></span>`
-                      : ''
+                      : `<span class="player-status-pill warn">Trailer mode</span>`
                 }
                 <div style="display:flex;align-items:center;gap:6px;">
                   <button type="button" id="player-reload-btn" class="glass-pill player-tool-btn snappy" title="Reload player">
@@ -1270,6 +1305,14 @@
       });
     }
 
+    const modeVidsrc = document.getElementById('mode-vidsrc-btn');
+    if (modeVidsrc) {
+      modeVidsrc.addEventListener('click', () => {
+        state.detail.mode = 'vidsrc';
+        renderDetailPage();
+      });
+    }
+
     const modeVidbolt = document.getElementById('mode-vidbolt-btn');
     if (modeVidbolt) {
       modeVidbolt.addEventListener('click', () => {
@@ -1388,9 +1431,6 @@
 
     state.detail.movie = movie;
     state.detail.loading = false;
-    if (movie && !movie.tmdbId) {
-      state.detail.mode = 'trailer';
-    }
     renderDetailPage();
 
     if (movie) {
