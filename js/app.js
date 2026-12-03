@@ -1552,7 +1552,11 @@
             (item) => `
             <button type="button" data-search-pick="${esc(item.imdbID)}" class="search-result-item snappy">
               <div class="search-result-poster">
-                <img src="${esc(safeUrl(item.Poster))}" data-title="${esc(item.Title)}" data-accent="${esc(item.accent || '#e50914')}" alt="${esc(item.Title)}" />
+                ${
+                  safeUrl(item.Poster)
+                    ? `<img src="${esc(safeUrl(item.Poster))}" data-title="${esc(item.Title)}" data-accent="${esc(item.accent || '#e50914')}" alt="${esc(item.Title)}" />`
+                    : `<div class="poster-fallback" style="padding:6px;background-image:radial-gradient(circle at 25% 20%, ${esc(item.accent || '#e50914')}44, transparent 58%);"><span class="font-display" style="font-weight:600;font-size:10px;line-height:1.2;">${esc(item.Title)}</span></div>`
+                }
               </div>
               <div style="min-width:0;flex:1;">
                 <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
@@ -1599,7 +1603,7 @@
       ];
       root.innerHTML = `
         <div id="modal-overlay" class="modal-overlay centered">
-          <div class="glass-panel modal-card settings-card" onclick="event.stopPropagation()">
+          <div class="glass-panel modal-card settings-card">
             <div style="display:flex;align-items:center;justify-content:space-between;">
               <div style="display:flex;align-items:center;gap:10px;">
                 <span style="width:36px;height:36px;border-radius:999px;background:rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:center;color:#ff2e54;">${ICONS.sliders}</span>
@@ -1659,7 +1663,7 @@
     const suggestions = ['Inception', 'Dune', 'Interstellar', '3 Idiots', 'Breaking Bad', 'John Wick', 'Avengers', 'Oppenheimer', 'Batman', 'Arcane'];
     root.innerHTML = `
       <div id="modal-overlay" class="modal-overlay">
-        <div class="glass-panel modal-card" onclick="event.stopPropagation()">
+        <div class="glass-panel modal-card">
           <div class="search-modal-head">
             <div class="search-input-row">
               <span style="color:#ff2e54;display:inline-flex;">${ICONS.search}</span>

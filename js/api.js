@@ -164,7 +164,7 @@
         const existing = seen.get(raw.imdbID);
         const poster = isValidPoster(raw.Poster)
           ? raw.Poster
-          : existing?.Poster || metahubPoster(raw.imdbID);
+          : existing?.Poster || '';
         seen.set(raw.imdbID, {
           ...existing,
           imdbID: raw.imdbID,
