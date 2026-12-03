@@ -1666,20 +1666,13 @@ img {
   height: 36px;
   padding: 0 14px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
-  color: rgba(255, 255, 255, 0.86);
+  color: rgba(255, 255, 255, 0.88);
   display: inline-flex;
   align-items: center;
   gap: 6px;
   cursor: pointer;
-}
-
-@media (min-width: 640px) {
-  .btn-compact {
-    height: 40px;
-    font-size: 14px;
-  }
 }
 
 .btn-compact:hover {
@@ -1696,15 +1689,9 @@ img {
 /* Player Container */
 .player-card {
   position: relative;
-  border-radius: 18px;
+  border-radius: 24px;
   overflow: hidden;
   box-shadow: 0 24px 75px rgba(0, 0, 0, 0.85);
-}
-
-@media (min-width: 640px) {
-  .player-card {
-    border-radius: 24px;
-  }
 }
 
 .player-card.lights-on-top {
@@ -1764,7 +1751,7 @@ img {
   padding: 0 14px;
   border-radius: 999px;
   color: rgba(255, 255, 255, 0.88);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -1777,9 +1764,7 @@ img {
 @media (min-width: 640px) {
   .player-mode-btn {
     flex: initial;
-    height: 40px;
     padding: 0 16px;
-    font-size: 13px;
   }
 }
 
@@ -1821,12 +1806,13 @@ img {
 }
 
 .player-status-pill {
+  height: 32px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font-family: var(--font-mono);
   font-size: 11px;
-  padding: 4px 10px;
+  padding: 0 12px;
   border-radius: 999px;
   background: rgba(16, 185, 129, 0.12);
   border: 1px solid rgba(52, 211, 153, 0.25);
