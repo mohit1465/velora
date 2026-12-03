@@ -88,10 +88,11 @@
       movie: null,
       related: [],
       loading: false,
-      mode: 'vidbolt',
+      mode: 'vidsrc',
       season: 1,
       episode: 1,
       lightsOff: false,
+      popupShield: false,
       showOptions: false,
       useCustomParams: false,
       manualYtId: '',
@@ -751,9 +752,15 @@
   function buildVidSrcUrl(movie, season, episode) {
     const id = movie?.imdbID || movie?.tmdbId;
     if (!id) return '';
-    return movie.Type === 'series'
-      ? `https://vidsrc.sh/embed/tv/${id}/${season}/${episode}`
-      : `https://vidsrc.sh/embed/movie/${id}`;
+    const prefs = Storage.getPrefs();
+    let domain = (prefs.vidsrcDomain || 'https://vidsrc.sh').trim().replace(/\/+$/, '');
+    if (!/^https?:\/\//i.test(domain)) domain = `https://${domain}`;
+    const base =
+      movie.Type === 'series'
+        ? `${domain}/embed/tv/${id}/${season}/${episode}`
+        : `${domain}/embed/movie/${id}`;
+    const isCustomDomain = !domain.includes('vidsrc.');
+    return isCustomDomain && prefs.autoplay ? `${base}?autoplay=1` : base;
   }
 
   function buildVidboltUrl(movie, season, episode, useCustomParams) {
@@ -880,6 +887,10 @@
       'linear-gradient(135deg,#10b981,#14b8a6)',
     ];
 
+    const sandboxAttr = d.popupShield
+      ? 'sandbox="allow-scripts allow-same-origin allow-forms allow-presentation"'
+      : '';
+
     let playerContentHtml = '';
     if (activeMode === 'vidsrc' && vidsrcSrc) {
       playerContentHtml = `
@@ -890,6 +901,7 @@
           width="100%"
           height="100%"
           frameborder="0"
+          ${sandboxAttr}
           allowfullscreen
           allow="autoplay; encrypted-media; picture-in-picture"
         ></iframe>
@@ -903,6 +915,7 @@
           width="100%"
           height="100%"
           frameborder="0"
+          ${sandboxAttr}
           allowfullscreen
           allow="autoplay; encrypted-media; picture-in-picture"
         ></iframe>
@@ -910,7 +923,7 @@
     } else if (activeYtId) {
       playerContentHtml = `
         <iframe
-          src="https://www.youtube-nocookie.com/embed/${esc(activeYtId)}?rel=0&modestbranding=1${prefs.autoplay ? '&autoplay=1' : ''}"
+          src="https://www.youtube-nocookie.com/embed/${esc(activeYtId)}?enablejsapi=1&rel=0&modestbranding=1${prefs.autoplay ? '&autoplay=1' : ''}"
           title="${esc(movie.Title)} Official Trailer"
           width="100%"
           height="100%"
@@ -971,9 +984,7 @@
 
           <!-- Video Player Stage -->
           <div class="glass-panel player-card snappy ${d.lightsOff ? 'lights-on-top' : ''}">
-            <div class="player-viewport" data-reload="${d.reloadNonce}">
-              ${playerContentHtml}
-            </div>
+            <div id="vp-mount" class="player-viewport" data-reload="${d.reloadNonce}"></div>
 
             <div class="player-controls-bar">
               <div class="player-mode-group">
@@ -1003,7 +1014,10 @@
                       ? `<span class="player-status-pill">${ICONS.radio}<span>${esc(d.telemetryStatus)} • #${esc(movie.tmdbId)}</span></span>`
                       : `<span class="player-status-pill warn">Trailer mode</span>`
                 }
-                <div style="display:flex;align-items:center;gap:6px;">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <button type="button" id="player-zoom-btn" class="glass-pill player-tool-btn snappy" title="Cycle video zoom">
+                    <span>🔍</span><span class="player-tool-label">Zoom</span>
+                  </button>
                   <button type="button" id="player-reload-btn" class="glass-pill player-tool-btn snappy" title="Reload player">
                     ${ICONS.refresh}<span class="player-tool-label">Reload</span>
                   </button>
@@ -1026,7 +1040,17 @@
                         <input type="checkbox" id="toggle-custom-params" ${d.useCustomParams ? 'checked' : ''} style="accent-color:#e50914;" />
                         <span>Append accent &amp; autoplay query params (<code class="font-mono-tech">?color=${esc(prefs.accentHex)}</code>)</span>
                       </label>
-                      <p style="margin:0;font-size:11px;color:rgba(255,255,255,0.48);">Stream URL: <code class="font-mono-tech" style="word-break:break-all;color:rgba(255,255,255,0.78);">${esc(vidboltSrc || 'Not mapped — trailer active')}</code></p>
+                      <label style="display:flex;align-items:center;gap:8px;color:rgba(255,255,255,0.78);cursor:pointer;margin-bottom:6px;">
+                        <input type="checkbox" id="toggle-sandbox-shield" ${d.popupShield ? 'checked' : ''} style="accent-color:#e50914;" />
+                        <span>Experimental iframe sandbox (most servers block this)</span>
+                      </label>
+                      <form id="vidsrc-domain-form" style="margin-top:8px;">
+                        <span style="display:block;font-size:11px;color:rgba(255,255,255,0.55);margin-bottom:4px;">Custom VidSrc Domain (reduces ads by 50% via Cloudflare CNAME):</span>
+                        <div style="display:flex;gap:8px;">
+                          <input type="text" id="vidsrc-domain-input" value="${esc(prefs.vidsrcDomain || 'https://vidsrc.sh')}" placeholder="https://player.yoursite.com" style="flex:1;height:34px;padding:0 12px;border-radius:999px;background:rgba(0,0,0,0.45);border:1px solid rgba(255,255,255,0.16);color:#fff;outline:none;font-size:12px;" />
+                          <button type="submit" style="height:34px;padding:0 14px;border-radius:999px;border:0;background:#fff;color:#08090f;font-weight:600;cursor:pointer;">Save</button>
+                        </div>
+                      </form>
                     </div>
                     <form id="manual-tmdb-form">
                       <p style="margin:0 0 8px;font-weight:600;display:flex;align-items:center;gap:6px;"><span style="color:#67e8f9;display:inline-flex;">${ICONS.zap}</span> Manual TMDB ID Override (Optional)</p>
@@ -1277,6 +1301,13 @@
     `;
 
     bindDetailEvents();
+    if (global.VELORA.Player) {
+      global.VELORA.Player.mount(document.getElementById('vp-mount'), {
+        movie,
+        mediaHtml: playerContentHtml,
+        supportsCustomControls: activeMode === 'trailer' && Boolean(activeYtId),
+      });
+    }
   }
 
   function bindDetailEvents() {
@@ -1327,6 +1358,32 @@
       modeTrailer.addEventListener('click', () => {
         state.detail.mode = 'trailer';
         renderDetailPage();
+      });
+    }
+
+    const sandboxCheck = document.getElementById('toggle-sandbox-shield');
+    if (sandboxCheck) {
+      sandboxCheck.addEventListener('change', (e) => {
+        state.detail.popupShield = Boolean(e.target.checked);
+        renderDetailPage();
+      });
+    }
+
+    const vidsrcDomainForm = document.getElementById('vidsrc-domain-form');
+    if (vidsrcDomainForm) {
+      vidsrcDomainForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = document.getElementById('vidsrc-domain-input');
+        const val = (input?.value || '').trim() || 'https://vidsrc.sh';
+        Storage.updatePrefs({ vidsrcDomain: val });
+        renderDetailPage();
+      });
+    }
+
+    const zoomOutBtn = document.getElementById('player-zoom-btn');
+    if (zoomOutBtn) {
+      zoomOutBtn.addEventListener('click', () => {
+        global.VELORA.Player?.cycleZoom();
       });
     }
 
@@ -1412,10 +1469,11 @@
       movie: null,
       related: [],
       loading: true,
-      mode: route.mode || (Storage.getPrefs().defaultMode === 'trailer' ? 'trailer' : 'vidbolt'),
+      mode: route.mode || (Storage.getPrefs().defaultMode === 'trailer' ? 'trailer' : 'vidsrc'),
       season: route.season,
       episode: route.episode,
       lightsOff: false,
+      popupShield: false,
       showOptions: false,
       useCustomParams: false,
       manualYtId: '',
@@ -1618,7 +1676,7 @@
             <div>
               <label style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:0.1em;color:rgba(255,255,255,0.55);font-weight:600;margin-bottom:8px;">Default Playback Source</label>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-                <button type="button" data-pref-mode="vidbolt" style="padding:12px;border-radius:16px;text-align:left;cursor:pointer;color:#fff;border:1px solid ${prefs.defaultMode === 'vidbolt' ? '#ff2e54' : 'rgba(255,255,255,0.1)'};background:${prefs.defaultMode === 'vidbolt' ? 'rgba(229,9,20,0.2)' : 'rgba(255,255,255,0.04)'};">
+                <button type="button" data-pref-mode="vidsrc" style="padding:12px;border-radius:16px;text-align:left;cursor:pointer;color:#fff;border:1px solid ${prefs.defaultMode !== 'trailer' ? '#ff2e54' : 'rgba(255,255,255,0.1)'};background:${prefs.defaultMode !== 'trailer' ? 'rgba(229,9,20,0.2)' : 'rgba(255,255,255,0.04)'};">
                   <div class="font-display" style="font-weight:600;font-size:14px;display:flex;align-items:center;gap:6px;"><span style="color:#ff2e54;">${ICONS.zap}</span>Full Stream</div>
                   <p style="margin:4px 0 0;font-size:11px;color:rgba(255,255,255,0.56);">Auto-resolve movie &amp; episode player</p>
                 </button>
@@ -1911,7 +1969,7 @@
       const nextSeason = Number(epBtn.getAttribute('data-ep-season') || state.detail.season);
       state.detail.season = nextSeason;
       state.detail.episode = nextEp;
-      if (state.detail.movie.tmdbId) state.detail.mode = 'vidbolt';
+      if (state.detail.mode === 'trailer') state.detail.mode = 'vidsrc';
       window.location.hash = `#/movie/${encodeURIComponent(state.detail.movie.imdbID)}?s=${nextSeason}&e=${nextEp}`;
     }
   });
@@ -1927,9 +1985,11 @@
     }
   });
 
-  /* Vidbolt postMessage Telemetry Listener */
+  /* Vidbolt & YouTube postMessage Telemetry Listener */
   window.addEventListener('message', (event) => {
-    if (!event.origin.includes('vidbolt')) return;
+    const isVidbolt = event.origin.includes('vidbolt');
+    const isYouTube = event.origin.includes('youtube');
+    if (!isVidbolt && !isYouTube) return;
     try {
       const raw = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
       if (!raw || typeof raw !== 'object') return;
@@ -1937,6 +1997,8 @@
       if (evtName === 'play' || evtName === 'playing') state.detail.telemetryStatus = 'Playing';
       else if (evtName === 'pause' || evtName === 'paused') state.detail.telemetryStatus = 'Paused';
       else if (evtName === 'ended') state.detail.telemetryStatus = 'Completed';
+
+      global.VELORA.Player?.syncExternalTelemetry(raw);
 
       if ((typeof raw.currentTime === 'number' || typeof raw.duration === 'number') && state.detail.movie) {
         Storage.recordProgress({

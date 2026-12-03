@@ -12,7 +12,8 @@
   const DEFAULT_PREFS = {
     autoplay: true,
     accentHex: 'e50914',
-    defaultMode: 'vidbolt',
+    defaultMode: 'vidsrc',
+    vidsrcDomain: 'https://vidsrc.sh',
     tmdbOverrides: {},
   };
 
